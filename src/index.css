@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-navy-950: #07111e;
+  --color-navy-900: #0b192c;
+  --color-navy-800: #132844;
+  --color-navy-700: #1e3a5f;
+
+  --color-gold-600: #9a6612;
+  --color-gold-500: #c08422;
+  --color-gold-400: #e2a740;
+  --color-gold-300: #edc06a;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-padding-top: 5rem;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural 3D extrusion for company name */
+.text-3d-brand {
+  text-shadow:
+    0 1px 0 #8a5c10,
+    0 2px 0 #6e480c,
+    0 3px 0 #4d3309,
+    0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.text-3d-heading {
+  text-shadow:
+    0 1px 0 rgba(19, 40, 68, 0.9),
+    0 2px 0 rgba(7, 17, 30, 0.85),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+/* Smooth 3D slide transition for hero title & tagline */
+@keyframes slide3dIn {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translate3d(0, 18px, -48px) rotateX(-24deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg);
+  }
+}
+
+@keyframes slide3dSweep {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translate3d(-24px, 0, -40px) rotateY(14deg);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translate3d(0, 0, 0) rotateY(0deg);
+  }
+}
+
+.animate-slide-3d-in {
+  animation: slide3dIn 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-3d-sweep {
+  animation: slide3dSweep 850ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-slide-3d-in,
+  .animate-slide-3d-sweep {
+    animation: none;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
