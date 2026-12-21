@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react';
+import { AuthProvider } from './contexts/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { AboutMissionSection } from './components/AboutMissionSection';
@@ -28,16 +30,20 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
-      <Navbar onRequestQuote={scrollToContact} />
-      <main className="flex-1">
-        <HeroSection onRequestQuote={scrollToContact} />
-        <AboutMissionSection />
-        <FleetSection onSelectServiceForQuote={handleSelectServiceForQuote} />
-        <ServicesSection onSelectServiceForQuote={handleSelectServiceForQuote} />
-        <ContactSection preselectedService={preselectedService} />
-      </main>
-      <Footer />
-    </div>
+    <ErrorBoundary>
+      <AuthProvider>
+        <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
+          <Navbar onRequestQuote={scrollToContact} />
+          <main className="flex-1">
+            <HeroSection onRequestQuote={scrollToContact} />
+            <AboutMissionSection />
+            <FleetSection onSelectServiceForQuote={handleSelectServiceForQuote} />
+            <ServicesSection onSelectServiceForQuote={handleSelectServiceForQuote} />
+            <ContactSection preselectedService={preselectedService} />
+          </main>
+          <Footer />
+        </div>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

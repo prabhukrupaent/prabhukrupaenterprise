@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Equipment rental, fleet maintenance, civil work, manpower supply, or fabrication inquiry submitted on the website.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique inquiry document identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who submitted the inquiry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the requester.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "description": "Optional company or organization name.",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number.",
+          "minLength": 8,
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Contact email address.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "serviceName": {
+          "type": "string",
+          "description": "Requested machine, fleet unit, or service category.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "department": {
+          "type": "string",
+          "enum": ["primary", "maintenance", "civil_manpower", "admin_support"],
+          "description": "Routed department desk identifier."
+        },
+        "message": {
+          "type": "string",
+          "description": "Project location and requirement details.",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "quoted", "closed"],
+          "description": "Current processing status of the inquiry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "fullName",
+        "company",
+        "phone",
+        "email",
+        "serviceName",
+        "department",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/inquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/Inquiry"
+      },
+      "description": "Stores customer equipment, maintenance, civil, manpower, and general inquiries with strict owner and admin access control."
+    }
+  }
+}

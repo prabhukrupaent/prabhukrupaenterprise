@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  BookmarkCheck,
   CheckCircle2,
+  LogIn,
   Mail,
   MapPin,
   MessageCircle,
@@ -20,6 +22,9 @@ import {
   buildWhatsAppUrl,
   type ContactLine,
 } from '../data/companyData';
+import { useFirebaseAuth } from '../contexts/AuthContext';
+import { saveInquiry, type DepartmentKey } from '../lib/inquiries';
+import { InquiriesPanel } from './InquiriesPanel';
 
 interface ContactSectionProps {
   preselectedService: string;
@@ -56,6 +61,13 @@ function getTargetLineForService(service: string): ContactLine {
   return PRIMARY_PHONE;
 }
 
+function getDepartmentKeyForService(service: string): DepartmentKey {
+  if (CIVIL_MANPOWER_NAMES.has(service)) return 'civil_manpower';
+  if (MACHINE_NAMES.has(service)) return 'maintenance';
+  if (service === 'General Inquiry') return 'admin_support';
+  return 'primary';
+}
+
 interface FormValues {
   fullName: string;
   company: string;
@@ -73,6 +85,8 @@ interface FormErrors {
 }
 
 export function ContactSection({ preselectedService }: ContactSectionProps) {
+  const { user, isVerified, signingIn, signInWithGoogle } = useFirebaseAuth();
+
   const [values, setValues] = useState<FormValues>({
     fullName: '',
     company: '',
@@ -83,38 +97,92 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitted, setSubmitted] = useState(false);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [savedInquiryId, setSavedInquiryId] = useState<string | null>(null);
+  const [asyncError, setAsyncError] = useState<Error | null>(null);
+
+  if (asyncError) {
+    throw asyncError;
+  }
 
   useEffect(() => {
     if (preselectedService) {
       setValues((prev) => ({ ...prev, service: preselectedService }));
       setSubmitted(false);
+      setSavedInquiryId(null);
     }
   }, [preselectedService]);
 
+  useEffect(() => {
+    if (user && isVerified) {
+      setValues((prev) => ({
+        ...prev,
+        fullName: prev.fullName || user.displayName || '',
+        email: prev.email || user.email || '',
+      }));
+    }
+  }, [user, isVerified]);
+
   const validate = (): FormErrors => {
     const next: FormErrors = {};
-    if (!values.fullName.trim()) {
-      next.fullName = 'Please enter your name.';
+    const trimmedName = values.fullName.trim();
+    if (!trimmedName || trimmedName.length > 120) {
+      next.fullName = 'Please enter your name (up to 120 characters).';
     }
-    const cleanPhone = values.phone.replace(/[\s\-+()]/g, '');
-    if (!cleanPhone || cleanPhone.length < 8) {
-      next.phone = 'Please enter a valid contact number.';
+    const trimmedPhone = values.phone.trim();
+    const cleanPhone = trimmedPhone.replace(/[\s\-+()]/g, '');
+    if (!cleanPhone || cleanPhone.length < 8 || trimmedPhone.length > 32) {
+      next.phone = 'Please enter a valid contact number (8–32 characters).';
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
+    const trimmedEmail = values.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) || trimmedEmail.length > 160) {
       next.email = 'Please enter a valid email address.';
     }
-    if (values.message.trim().length < 10) {
-      next.message = 'Please share brief project details (at least 10 characters).';
+    const trimmedMsg = values.message.trim();
+    if (trimmedMsg.length < 10 || trimmedMsg.length > 2000) {
+      next.message = 'Please share brief project details (10–2000 characters).';
     }
     return next;
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const persistCurrentInquiry = async (ownerUid: string) => {
+    setSavingRecord(true);
+    try {
+      const id = await saveInquiry({
+        ownerUid,
+        fullName: values.fullName,
+        company: values.company,
+        phone: values.phone,
+        email: values.email,
+        serviceName: values.service,
+        department: getDepartmentKeyForService(values.service),
+        message: values.message,
+      });
+      setSavedInquiryId(id);
+    } catch (err) {
+      setAsyncError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      setSavingRecord(false);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const validationErrors = validate();
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length === 0) {
       setSubmitted(true);
+      setSavedInquiryId(null);
+      if (user && isVerified) {
+        await persistCurrentInquiry(user.uid);
+      }
+    }
+  };
+
+  const handleSignInAndSave = async () => {
+    const signedInUser = await signInWithGoogle();
+    if (signedInUser && signedInUser.emailVerified && !savedInquiryId) {
+      await persistCurrentInquiry(signedInUser.uid);
     }
   };
 
@@ -146,11 +214,13 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
     },
     {
       line: CIVIL_MANPOWER_PHONE,
-      message: 'Hello Prabhu Krupa Enterprise, I would like to inquire about Manpower Supply & Civil Work.',
+      message:
+        'Hello Prabhu Krupa Enterprise, I would like to inquire about Manpower Supply & Civil Work.',
     },
     {
       line: SUPPORT_PHONE,
-      message: 'Hello Prabhu Krupa Enterprise, I would like to connect with Admin, Office & General Support.',
+      message:
+        'Hello Prabhu Krupa Enterprise, I would like to connect with Admin, Office & General Support.',
     },
   ];
 
@@ -316,6 +386,33 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                     (<span className="font-mono font-medium text-[#0B192C] tabular-nums">{targetLine.display}</span>).
                   </p>
 
+                  {/* Inquiry Database Save Status */}
+                  <div className="mt-5 max-w-md mx-auto">
+                    {savingRecord ? (
+                      <p className="text-xs font-medium text-slate-600 bg-slate-100 border border-slate-200 rounded-md px-4 py-2.5">
+                        Saving inquiry record to your account...
+                      </p>
+                    ) : savedInquiryId ? (
+                      <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-[#166534] bg-emerald-50 border border-emerald-200 rounded-md px-4 py-2.5">
+                        <BookmarkCheck className="w-4 h-4" aria-hidden="true" />
+                        Saved to your account · Ref{' '}
+                        <span className="font-mono tabular-nums">{savedInquiryId}</span>
+                      </div>
+                    ) : !user ? (
+                      <button
+                        type="button"
+                        disabled={signingIn}
+                        onClick={() => void handleSignInAndSave()}
+                        className="inline-flex items-center justify-center gap-2 h-10 px-4 text-xs font-semibold text-[#0B192C] bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                        {signingIn
+                          ? 'Signing in...'
+                          : 'Sign in with Google to Save & Track Inquiry'}
+                      </button>
+                    ) : null}
+                  </div>
+
                   <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md mx-auto">
                     <a
                       href={whatsappHref}
@@ -353,11 +450,12 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                     type="button"
                     onClick={() => {
                       setSubmitted(false);
+                      setSavedInquiryId(null);
                       setValues({
-                        fullName: '',
+                        fullName: user?.displayName || '',
                         company: '',
                         phone: '',
-                        email: '',
+                        email: user?.email || '',
                         service: MACHINES_CATALOG[0].name,
                         message: '',
                       });
@@ -368,7 +466,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
                   <div>
                     <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0B192C]">
                       Project &amp; Equipment Inquiry Form
@@ -393,6 +491,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                         id="rfq-name"
                         type="text"
                         required
+                        maxLength={120}
                         value={values.fullName}
                         onChange={(e) => {
                           setValues((prev) => ({ ...prev, fullName: e.target.value }));
@@ -416,6 +515,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                       <input
                         id="rfq-company"
                         type="text"
+                        maxLength={160}
                         value={values.company}
                         onChange={(e) =>
                           setValues((prev) => ({ ...prev, company: e.target.value }))
@@ -438,6 +538,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                         id="rfq-phone"
                         type="tel"
                         required
+                        maxLength={32}
                         value={values.phone}
                         onChange={(e) => {
                           setValues((prev) => ({ ...prev, phone: e.target.value }));
@@ -462,6 +563,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                         id="rfq-email"
                         type="email"
                         required
+                        maxLength={160}
                         value={values.email}
                         onChange={(e) => {
                           setValues((prev) => ({ ...prev, email: e.target.value }));
@@ -511,6 +613,7 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                       id="rfq-message"
                       rows={4}
                       required
+                      maxLength={2000}
                       value={values.message}
                       onChange={(e) => {
                         setValues((prev) => ({ ...prev, message: e.target.value }));
@@ -524,18 +627,28 @@ export function ContactSection({ preselectedService }: ContactSectionProps) {
                     )}
                   </div>
 
-                  <button
-                    type="submit"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#0B192C] rounded-md hover:bg-[#132844] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A6612]"
-                  >
-                    <Send className="w-4 h-4" aria-hidden="true" />
-                    Continue to Send Inquiry
-                  </button>
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+                    <button
+                      type="submit"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#0B192C] rounded-md hover:bg-[#132844] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9A6612] whitespace-nowrap"
+                    >
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      {user && isVerified ? 'Save & Send Inquiry' : 'Continue to Send Inquiry'}
+                    </button>
+                    {user && isVerified && (
+                      <span className="text-xs text-slate-500">
+                        Signed in as {user.email} — inquiry will be saved to your account.
+                      </span>
+                    )}
+                  </div>
                 </form>
               )}
             </div>
           </div>
         </div>
+
+        {/* Client & Admin Inquiry Tracker */}
+        <InquiriesPanel />
       </div>
     </section>
   );
